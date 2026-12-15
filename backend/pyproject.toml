@@ -1,0 +1,11 @@
+[project]
+name = "turium-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "google-genai",
+    "psycopg[binary]",
+    "sqlalchemy>=2.0,<3",
+    "uvicorn",
+]

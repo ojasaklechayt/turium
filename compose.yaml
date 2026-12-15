@@ -1,0 +1,32 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8001}:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://turium:turium@db:5432/turium
+      UPLOADS_DIR: /app/uploads
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/integrations:/app/integrations
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: turium
+      POSTGRES_PASSWORD: turium
+      POSTGRES_DB: turium
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "turium", "-d", "turium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
