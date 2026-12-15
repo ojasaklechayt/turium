@@ -18,6 +18,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://turium:turium@db:5432/turium
       UPLOADS_DIR: /app/uploads
+      ENABLE_DB_PREVIEW: "1"
     volumes:
       - ./backend/app:/app/app
       - ./backend/integrations:/app/integrations

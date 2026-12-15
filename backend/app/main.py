@@ -28,3 +28,8 @@ app.include_router(health_router)
 app.include_router(chat_router)
 app.include_router(conversation_router)
 app.include_router(item_router)
+
+if os.getenv("ENABLE_DB_PREVIEW") == "1":
+    from app.api.db_preview import router as db_preview_router
+
+    app.include_router(db_preview_router)
