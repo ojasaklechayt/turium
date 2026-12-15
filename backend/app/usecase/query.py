@@ -20,8 +20,7 @@ def query_sources(
     *,
     history: Sequence[tuple[str, str]] = (),
 ) -> tuple[str, list[ChunkMatch]]:
-    # Standalone queries own their read transactions. A chat turn already owns
-    # a transaction and holds its chat lock until both messages are saved.
+    # Reuse an active chat transaction to hold its lock through generation.
     with nullcontext() if session.in_transaction() else session.begin():
         indexed = has_chunks(session)
     if not indexed:

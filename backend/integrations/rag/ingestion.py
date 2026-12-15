@@ -109,7 +109,6 @@ def fetch_url(url: str) -> str:
 
 
 def read_upload(content: str, uploads_dir: Path) -> str:
-    # Resolve the stored relative path before reading, including any symlinks.
     root = uploads_dir.resolve()
     path = (root / content).resolve()
     if Path(content).is_absolute() or not path.is_relative_to(root):
