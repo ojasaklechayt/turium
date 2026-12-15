@@ -2,16 +2,27 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from app.api.chat.routes import router as chat_router
+from app.api.conversation.routes import router as conversation_router
 from app.api.health import router as health_router
 from app.db.database import initialize_database
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    initialize_database(os.environ["DATABASE_URL"])
-    yield
+    engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+    try:
+        initialize_database(engine)
+        app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
+        yield
+    finally:
+        engine.dispose()
 
 
 app = FastAPI(title="Turium AI Knowledge Inbox", lifespan=lifespan)
 app.include_router(health_router)
+app.include_router(chat_router)
+app.include_router(conversation_router)

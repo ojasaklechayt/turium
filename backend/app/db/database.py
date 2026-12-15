@@ -1,13 +1,22 @@
-from sqlalchemy import create_engine, text
+from collections.abc import Iterator
+from typing import Annotated
 
-from app.db.models import Base
+from fastapi import Depends, Request
+from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
+
+from app.db.base import Base
 
 
-def initialize_database(database_url: str) -> None:
-    engine = create_engine(database_url)
-    try:
-        with engine.begin() as connection:
-            connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-            Base.metadata.create_all(connection)
-    finally:
-        engine.dispose()
+def initialize_database(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        Base.metadata.create_all(connection)
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    with request.app.state.session_factory() as session:
+        yield session
+
+
+DbSession = Annotated[Session, Depends(get_session)]
