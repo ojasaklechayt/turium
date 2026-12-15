@@ -10,10 +10,18 @@ BATCH_SIZE = 32
 
 def embed_documents(texts: list[str]) -> list[list[float]]:
     """Return one retrieval embedding per input, in input order."""
+    return _embed(texts, "RETRIEVAL_DOCUMENT")
+
+
+def embed_query(question: str) -> list[float]:
+    return _embed([question], "RETRIEVAL_QUERY")[0]
+
+
+def _embed(texts: list[str], task_type: str) -> list[list[float]]:
     if not texts:
         return []
     vectors = []
-    config = types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT", output_dimensionality=DIMENSIONS)
+    config = types.EmbedContentConfig(task_type=task_type, output_dimensionality=DIMENSIONS)
     with genai.Client(
         api_key=os.environ["GEMINI_API_KEY"],
         http_options=types.HttpOptions(timeout=25_000),

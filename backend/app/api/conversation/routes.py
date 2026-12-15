@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Path, status
 from app.api.conversation.schemas import MessageInput, MessageResponse, TurnResponse
 from app.db.database import DbSession
 from app.usecase import conversation
+from app.usecase.query import QueryEmbeddingError
 from integrations.google.gemini import GeminiReplyError
 
 router = APIRouter(prefix="/chats/{chat_id}/conversation", tags=["conversations"])
@@ -26,7 +27,7 @@ def add_turn(chat_id: ChatId, body: MessageInput, session: DbSession) -> TurnRes
         user, assistant = conversation.add_turn(session, chat_id, body.message)
     except conversation.ChatNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chat not found.") from exc
-    except GeminiReplyError as exc:
+    except (QueryEmbeddingError, GeminiReplyError) as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Gemini could not generate a reply.") from exc
     return TurnResponse(
         user=MessageResponse.model_validate(user),
