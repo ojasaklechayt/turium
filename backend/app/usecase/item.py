@@ -8,10 +8,26 @@ from sqlalchemy.orm import Session
 
 from app.db.item import repository
 from app.db.item.model import Item
+from app.db.source_chunk.repository import replace_chunks
+from integrations.rag.ingestion import ingest_source
 
 
 def list_items(session: Session) -> list[Item]:
     return repository.list_items(session)
+
+
+def index_item(session: Session, item: Item) -> int:
+    chunks = ingest_source(
+        item.id,
+        item.source_type,
+        item.content,
+        uploads_dir=Path(os.environ["UPLOADS_DIR"]) if item.source_type == "file" else None,
+    )
+    with session.begin():
+        # Serialize replacement for this item so retries cannot duplicate chunks.
+        session.get(Item, item.id, with_for_update=True)
+        replace_chunks(session, item.id, chunks)
+    return len(chunks)
 
 
 def save_text(session: Session, source_type: str, content: str) -> Item:

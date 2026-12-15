@@ -17,3 +17,8 @@ class ItemResponse(BaseModel):
     @property
     def filename(self) -> str | None:
         return PurePosixPath(self.content).name if self.source_type == "file" else None
+
+
+class IndexedItemResponse(ItemResponse):
+    indexed_chunks: int = 0
+    indexing_error: str | None = None

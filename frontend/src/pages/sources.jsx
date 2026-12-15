@@ -106,7 +106,7 @@ export function SourcesPage({ sourceType }) {
     setSaved("");
     const source = await ingestItem(type, value);
     setSources((current) => [source, ...current.filter((item) => item.id !== source.id)]);
-    setSaved(`${types[type].label} saved.`);
+    setSaved(source.indexing_error ?? `${types[type].label} saved.`);
   }
 
   return (
