@@ -160,7 +160,6 @@ def ingest_source(
     else:
         raise ValueError("Expected a note, URL, or file with an uploads directory.")
 
-    # Normalize whitespace once so the saved offsets match the chunk text.
     text = " ".join(raw_text.split())
     if not text:
         raise ValueError("The source contains no text to embed.")
@@ -171,7 +170,6 @@ def ingest_source(
         for index, (start, end) in enumerate(spans)
     ]
 
-    # Keep the original order when pairing each vector with its text and metadata.
     vectors = embed_documents(chunks)
     return [
         EmbeddedChunk(chunk, meta, vector)

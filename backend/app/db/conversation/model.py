@@ -7,7 +7,6 @@ from app.db.base import Base
 
 
 class Message(Base):
-    # This table stores the individual messages in a chat thread.
     __tablename__ = "chats"
     __table_args__ = (
         CheckConstraint("role IN ('user', 'assistant')", name="chats_role_check"),
