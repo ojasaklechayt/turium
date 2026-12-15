@@ -73,7 +73,10 @@ function SourceForm({ sourceType, onSave }) {
         Or choose a file
         <input disabled={saving} ref={fileInput} type="file" aria-describedby="file-hint" />
       </label>
-      <p id="file-hint" className="field-hint">Maximum file size: 20 MiB.</p>
+      <p id="file-hint" className="field-hint">
+        Uploads up to 20 MiB can be saved. Text-based PDFs and UTF-8 TXT, MD, CSV, JSON, and LOG files
+        up to 2 MiB can be searched.
+      </p>
       {error && <p role="alert" className="form-error">{error}</p>}
       <button className="save-source" type="submit" disabled={saving}>{saving ? "Saving…" : "Save source"}</button>
     </form>
@@ -106,7 +109,7 @@ export function SourcesPage({ sourceType }) {
     setSaved("");
     const source = await ingestItem(type, value);
     setSources((current) => [source, ...current.filter((item) => item.id !== source.id)]);
-    setSaved(source.indexing_error ?? `${types[type].label} saved.`);
+    setSaved(source.indexing_error ?? `${types[source.source_type].label} saved and indexed.`);
   }
 
   return (

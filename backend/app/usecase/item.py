@@ -1,5 +1,6 @@
 import os
 import shutil
+from http.client import HTTPException
 from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
@@ -9,19 +10,24 @@ from sqlalchemy.orm import Session
 from app.db.item import repository
 from app.db.item.model import Item
 from app.db.source_chunk.repository import replace_chunks
-from integrations.rag.ingestion import ingest_source
+from integrations.rag.ingestion import fetch_url, ingest_source
+
+
+class URLFetchError(RuntimeError):
+    pass
 
 
 def list_items(session: Session) -> list[Item]:
     return repository.list_items(session)
 
 
-def index_item(session: Session, item: Item) -> int:
+def index_item(session: Session, item: Item, *, page_text: str | None = None) -> int:
     chunks = ingest_source(
         item.id,
         item.source_type,
         item.content,
         uploads_dir=Path(os.environ["UPLOADS_DIR"]) if item.source_type == "file" else None,
+        page_text=page_text,
     )
     with session.begin():
         # Serialize replacement for this item so retries cannot duplicate chunks.
@@ -33,6 +39,16 @@ def index_item(session: Session, item: Item) -> int:
 def save_text(session: Session, source_type: str, content: str) -> Item:
     with session.begin():
         return repository.create_item(session, source_type, content)
+
+
+def save_url(session: Session, url: str) -> tuple[Item, str]:
+    try:
+        body, page_text = fetch_url(url)
+    except (HTTPException, OSError, ValueError, LookupError) as exc:
+        raise URLFetchError("Could not fetch HTML or plain text from the URL.") from exc
+    with session.begin():
+        source = repository.create_item(session, "url", url, raw_content=body)
+    return source, page_text
 
 
 def save_file(session: Session, filename: str, stream: BinaryIO) -> Item:

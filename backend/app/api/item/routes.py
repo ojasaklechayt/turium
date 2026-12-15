@@ -14,10 +14,20 @@ MAX_FILE_SIZE = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 
-def index_response(session: DbSession, source: Item) -> IndexedItemResponse:
+def is_standalone_url(content: str) -> bool:
+    if not content.lower().startswith(("https://", "http://")) or any(char.isspace() for char in content):
+        return False
+    try:
+        HttpUrl(content)
+    except ValidationError:
+        return False
+    return True
+
+
+def index_response(session: DbSession, source: Item, *, page_text: str | None = None) -> IndexedItemResponse:
     result = IndexedItemResponse.model_validate(source)
     try:
-        result.indexed_chunks = item.index_item(session, source)
+        result.indexed_chunks = item.index_item(session, source, page_text=page_text)
     except Exception as exc:
         logger.warning("Source %s indexing failed (%s, code=%s)", result.id, type(exc).__name__, getattr(exc, "code", None))
         result.indexing_error = "Source saved, but its text could not be indexed."
@@ -49,9 +59,14 @@ def ingest(
     content = content.strip()
     if file is not None or not content or "\x00" in content or len(content) > 20_000:
         raise HTTPException(422, "Provide valid text up to 20,000 characters.")
-    if source_type == "url":
+    if source_type == "url" or is_standalone_url(content):
         try:
             HttpUrl(content)
         except ValidationError as exc:
             raise HTTPException(422, "Enter an HTTP or HTTPS URL.") from exc
+        try:
+            source, page_text = item.save_url(session, content)
+        except item.URLFetchError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        return index_response(session, source, page_text=page_text)
     return index_response(session, item.save_text(session, source_type, content))

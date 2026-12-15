@@ -12,6 +12,7 @@ def initialize_database(engine: Engine) -> None:
     with engine.begin() as connection:
         connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         Base.metadata.create_all(connection)
+        connection.execute(text("ALTER TABLE items ADD COLUMN IF NOT EXISTS raw_content BYTEA"))
 
 
 def get_session(request: Request) -> Iterator[Session]:

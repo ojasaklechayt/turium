@@ -1,11 +1,14 @@
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from http.client import HTTPConnection, HTTPSConnection
+from io import BytesIO
 from ipaddress import ip_address
 from pathlib import Path
 import socket
 from typing import Literal
 from urllib.parse import urlsplit
+
+from pypdf import PdfReader
 
 from integrations.google.embeddings import embed_documents
 
@@ -59,7 +62,7 @@ class PageText(HTMLParser):
             self.parts.append(data)
 
 
-def fetch_url(url: str) -> str:
+def fetch_url(url: str) -> tuple[bytes, str]:
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
         raise ValueError("Expected a public HTTP or HTTPS URL.")
@@ -105,7 +108,7 @@ def fetch_url(url: str) -> str:
         parser = PageText()
         parser.feed(text)
         text = "".join(parser.parts)
-    return text
+    return data, text
 
 
 def read_upload(content: str, uploads_dir: Path) -> str:
@@ -113,12 +116,24 @@ def read_upload(content: str, uploads_dir: Path) -> str:
     path = (root / content).resolve()
     if Path(content).is_absolute() or not path.is_relative_to(root):
         raise ValueError("File path must stay inside the uploads directory.")
-    if path.suffix.lower() not in {".txt", ".md", ".csv", ".json", ".log"}:
-        raise ValueError("This ingestion step supports UTF-8 text files only.")
+    suffix = path.suffix.lower()
+    if suffix not in {".pdf", ".txt", ".md", ".csv", ".json", ".log"}:
+        raise ValueError("Only PDFs and supported UTF-8 text files can be indexed.")
     with path.open("rb") as source:
         data = source.read(MAX_SOURCE_BYTES + 1)
     if len(data) > MAX_SOURCE_BYTES:
         raise ValueError("The source exceeds the 2 MiB ingestion limit.")
+    if suffix == ".pdf":
+        reader = PdfReader(BytesIO(data))
+        pages = []
+        extracted_size = 0
+        for page in reader.pages:
+            page_text = page.extract_text()
+            extracted_size += len(page_text.encode("utf-8")) + 1
+            if extracted_size > MAX_SOURCE_BYTES:
+                raise ValueError("The extracted text exceeds the 2 MiB ingestion limit.")
+            pages.append(page_text)
+        return "\n".join(pages)
     return data.decode("utf-8-sig")
 
 
@@ -148,16 +163,17 @@ def ingest_source(
     content: str,
     *,
     uploads_dir: Path | None = None,
+    page_text: str | None = None,
 ) -> list[EmbeddedChunk]:
     """Read a saved item's content and return chunks ready for vector storage."""
     if source_type == "note":
         raw_text = content
-    elif source_type == "url":
-        raw_text = fetch_url(content)
+    elif source_type == "url" and page_text is not None:
+        raw_text = page_text
     elif source_type == "file" and uploads_dir is not None:
         raw_text = read_upload(content, uploads_dir)
     else:
-        raise ValueError("Expected a note, URL, or file with an uploads directory.")
+        raise ValueError("Expected a note, fetched URL text, or file with an uploads directory.")
 
     text = " ".join(raw_text.split())
     if not text:
