@@ -1,12 +1,15 @@
+import logging
 import os
 from collections.abc import Sequence
 from pathlib import Path
 
 from google import genai
+from google.genai.types import HttpOptions, HttpRetryOptions
 
 
 SYSTEM_PROMPT_PATH = Path(__file__).with_name("system_prompt.md")
-MODEL = "gemini-4-hydrogen"
+MODEL = "gemini-3.5-flash-lite"
+logger = logging.getLogger(__name__)
 
 
 class GeminiReplyError(RuntimeError):
@@ -34,16 +37,19 @@ def send_message(message: str, *, history: Sequence[tuple[str, str]] = ()) -> st
         ]
 
     try:
-        with genai.Client(api_key=api_key) as client:
+        with genai.Client(
+            api_key=api_key,
+            http_options=HttpOptions(retry_options=HttpRetryOptions(attempts=1)),
+        ) as client:
             interaction = client.interactions.create(
                 model=MODEL,
                 input=model_input,
                 system_instruction=system_prompt,
-                generation_config={"thinking_level": "low"},
                 store=False,
-                timeout=30.0,
+                timeout=25.0,
             )
     except Exception as exc:
+        logger.warning("Gemini generation failed (%s)", type(exc).__name__)
         raise GeminiReplyError("Gemini request failed.") from exc
 
     reply = interaction.output_text

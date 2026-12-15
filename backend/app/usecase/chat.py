@@ -9,5 +9,5 @@ def create_chat(session: Session) -> Chat:
         return chat.create_chat(session)
 
 
-def list_chats(session: Session) -> list[Chat]:
+def list_chats(session: Session) -> list[tuple[Chat, str | None]]:
     return chat.list_chats(session)

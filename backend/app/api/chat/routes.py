@@ -14,4 +14,15 @@ def create_chat(session: DbSession) -> ChatResponse:
 
 @router.get("")
 def list_chats(session: DbSession) -> list[ChatResponse]:
-    return [ChatResponse.model_validate(row) for row in chat.list_chats(session)]
+    return [
+        ChatResponse(id=row.id, created_at=row.created_at, title=chat_title(first_message))
+        for row, first_message in chat.list_chats(session)
+    ]
+
+
+def chat_title(first_message: str | None) -> str | None:
+    if not first_message:
+        return None
+    words = first_message.split()
+    title = " ".join(words[:6])
+    return title[:64].rstrip() + "…" if len(words) > 6 or len(title) > 64 else title

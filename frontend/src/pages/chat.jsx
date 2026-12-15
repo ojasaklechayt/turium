@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
-import { ArrowUp, BookOpen, FileUp, Link2, NotebookPen } from "lucide-react";
+import { ArrowUp, BookOpen, FileUp, Link2, LoaderCircle, NotebookPen } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 const shortcuts = [
   { type: "note", label: "Write a note", Icon: NotebookPen },
@@ -7,38 +9,71 @@ const shortcuts = [
   { type: "file", label: "Add a file", Icon: FileUp },
 ];
 
-export function ChatPage({ chat, setChat, focusRequest }) {
+const markdownPlugins = [remarkGfm];
+const markdownComponents = {
+  table: ({ node: _node, ...props }) => (
+    <div className="table-scroll"><table {...props} /></div>
+  ),
+};
+
+export function ChatPage({ chatId, chat }) {
   const input = useRef(null);
   const threadEnd = useRef(null);
-  const hasMessages = chat.messages.length > 0;
+  const canSend = !chat.busy && !chat.loading && !chat.historyError;
+  const hasThread = Boolean(chatId || chat.outgoing);
 
   useEffect(() => {
-    if (focusRequest) input.current?.focus();
-  }, [focusRequest]);
+    if (chatId && !chat.loading && !chat.sending) input.current?.focus();
+  }, [chatId, chat.loading, chat.sending]);
 
   useEffect(() => {
-    threadEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [chat.messages]);
+    if (chat.messages.length || chat.outgoing) threadEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [chat.messages, chat.outgoing, chat.sending]);
 
-  function sendMessage(event) {
+  function submit(event) {
     event.preventDefault();
-    const message = chat.draft.trim();
-    if (!message) return;
-    setChat({ draft: "", messages: [...chat.messages, message] });
+    if (canSend) chat.send();
   }
 
   return (
-    <main className={hasMessages ? "chat-page chat-active" : "chat-page"}>
+    <main className={hasThread ? "chat-page chat-active" : "chat-page"}>
       <div className="chat-inner">
-        {hasMessages ? (
+        {hasThread ? (
           <section className="thread" aria-label="Current chat">
-            <h1>Current chat</h1>
+            {chat.loading && <p className="chat-status" role="status">Loading messages…</p>}
+            {chat.historyError && (
+              <div className="chat-status">
+                <p role="alert">{chat.historyError}</p>
+                <button className="retry-link" onClick={chat.retryHistory}>Retry</button>
+              </div>
+            )}
             <ol aria-live="polite">
-              {chat.messages.map((message, index) => (
-                <li key={index}><span className="sr-only">You</span>{message}</li>
+              {chat.messages.map(({ id, role, content }) => (
+                <li key={id} className={`message message-${role}`}>
+                  <span className="message-author">{role === "user" ? "You" : "Turium"}</span>
+                  {role === "assistant" ? (
+                    <div className="reply-markdown">
+                      <ReactMarkdown remarkPlugins={markdownPlugins} components={markdownComponents} skipHtml>
+                        {content}
+                      </ReactMarkdown>
+                    </div>
+                  ) : <p>{content}</p>}
+                </li>
               ))}
+              {chat.outgoing && (
+                <li className="message message-user">
+                  <span className="message-author">{chat.error ? "You · Reply failed" : "You"}</span>
+                  <p>{chat.outgoing}</p>
+                </li>
+              )}
             </ol>
-            <p className="preview-message" ref={threadEnd}>AI replies are unavailable in this preview.</p>
+            {chat.sending && (
+              <p className="chat-status mt-4 flex items-center gap-2" role="status">
+                <LoaderCircle size={17} aria-hidden="true" className="motion-safe:animate-spin" />
+                Waiting for a reply…
+              </p>
+            )}
+            <div ref={threadEnd} />
           </section>
         ) : (
           <header className="chat-welcome">
@@ -48,14 +83,16 @@ export function ChatPage({ chat, setChat, focusRequest }) {
           </header>
         )}
 
-        <form className="composer" onSubmit={sendMessage}>
+        <form className="composer" onSubmit={submit}>
           <textarea
             ref={input}
             aria-label="Message"
             placeholder="Ask a question…"
             rows={2}
-            value={chat.draft}
-            onChange={(event) => setChat({ ...chat, draft: event.target.value })}
+            maxLength={20000}
+            readOnly={chat.sending}
+            value={chat.sending ? "" : chat.draft}
+            onChange={(event) => chat.setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -64,13 +101,14 @@ export function ChatPage({ chat, setChat, focusRequest }) {
             }}
           />
           <div className="composer-actions">
-            <button className="send" type="submit" aria-label="Send message" disabled={!chat.draft.trim()}>
+            <button className="send" type="submit" aria-label="Send message" disabled={!canSend || !chat.draft.trim()}>
               <ArrowUp size={20} />
             </button>
           </div>
+          {chat.error && <p className="form-error chat-error" role="alert">{chat.error}</p>}
         </form>
 
-        {!hasMessages && (
+        {!hasThread && (
           <nav className="shortcuts" aria-label="Source shortcuts">
             {shortcuts.map(({ type, label, Icon }) => (
               <a key={type} href={`#/sources/${type}`}><Icon size={16} /> {label}</a>

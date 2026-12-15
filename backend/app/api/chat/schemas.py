@@ -8,3 +8,4 @@ class ChatResponse(BaseModel):
 
     id: int
     created_at: datetime
+    title: str | None = None
