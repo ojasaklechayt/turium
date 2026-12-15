@@ -169,11 +169,11 @@ button:not(:disabled) { cursor: pointer; }
 .chat-status { color: var(--muted); font-size: 14px; }
 .chat-error { margin: 7px 6px 0; }
 
-.sources-page { width: min(100%, 1100px); margin: 0 auto; padding: clamp(32px, 6vw, 80px) clamp(20px, 5vw, 55px); }
+.sources-page { width: 100%; padding: clamp(24px, 4vw, 56px) clamp(16px, 3vw, 44px); }
 .sources-heading { margin-bottom: 32px; }
 .sources-heading .welcome-mark { margin-left: 0; }
 .sources-heading h1 { font-size: clamp(42px, 5vw, 62px); }
-.sources-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.sources-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .source-card, .library { padding: 22px; }
 .source-card { gap: 15px; }
 .library { border: 1px solid var(--line); border-radius: 12px; background: #fffefa; }
@@ -230,7 +230,6 @@ button:not(:disabled) { cursor: pointer; }
 
 @media (max-width: 860px) {
   .workspace { grid-template-columns: 178px minmax(0, 1fr); }
-  .sources-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 610px) {

@@ -2,23 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BookOpen, FileText, Link2, NotebookPen } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
-const storageKey = "turium.preview.sources";
+import { ingestItem, listItems } from "@/integrations/items";
 const types = {
   note: { label: "Note", Icon: NotebookPen },
   url: { label: "Link", Icon: Link2 },
   file: { label: "File", Icon: FileText },
 };
 
-function readSources() {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey)) ?? [];
-  } catch {
-    return [];
-  }
-}
-
 function SourceForm({ sourceType, onSave }) {
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const textInput = useRef(null);
   const fileInput = useRef(null);
   const isLinkTab = sourceType === "url";
@@ -28,8 +21,9 @@ function SourceForm({ sourceType, onSave }) {
     if (sourceType === "note" || sourceType === "url") textInput.current?.focus();
   }, [sourceType]);
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
+    if (saving) return;
     const form = event.currentTarget;
     const text = new FormData(form).get("content").trim();
     const file = fileInput.current.files[0];
@@ -44,12 +38,15 @@ function SourceForm({ sourceType, onSave }) {
       return;
     }
     const type = file ? "file" : isLinkTab ? "url" : "note";
+    setSaving(true);
     try {
-      onSave({ id: crypto.randomUUID(), type, content: file?.name ?? text });
+      await onSave(type, file ?? text);
       setError("");
       form.reset();
-    } catch {
-      setError("Couldn’t save to this browser. Please try again.");
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -65,33 +62,51 @@ function SourceForm({ sourceType, onSave }) {
       </nav>
       {isLinkTab ? (
         <label key="url">Web address
-          <input ref={textInput} name="content" type="url" placeholder="https://example.com/article" maxLength={2000} />
+          <input disabled={saving} ref={textInput} name="content" type="url" placeholder="https://example.com/article" maxLength={2000} />
         </label>
       ) : (
         <label key="note">Note
-          <textarea ref={textInput} name="content" rows={5} placeholder="Write or paste a note…" maxLength={20000} />
+          <textarea disabled={saving} ref={textInput} name="content" rows={5} placeholder="Write or paste a note…" maxLength={20000} />
         </label>
       )}
       <label className="file-picker">
         Or choose a file
-        <input ref={fileInput} type="file" aria-describedby="file-hint" />
+        <input disabled={saving} ref={fileInput} type="file" aria-describedby="file-hint" />
       </label>
-      <p id="file-hint" className="field-hint">This preview saves the file name in your browser.</p>
+      <p id="file-hint" className="field-hint">Maximum file size: 20 MiB.</p>
       {error && <p role="alert" className="form-error">{error}</p>}
-      <button className="save-source" type="submit">Save source</button>
+      <button className="save-source" type="submit" disabled={saving}>{saving ? "Saving…" : "Save source"}</button>
     </form>
   );
 }
 
 export function SourcesPage({ sourceType }) {
-  const [sources, setSources] = useState(readSources);
+  const [sources, setSources] = useState([]);
   const [saved, setSaved] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
-  function saveSource(source) {
-    const next = [source, ...sources];
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    setSources(next);
-    setSaved(`${types[source.type].label} saved.`);
+  useEffect(() => {
+    const controller = new AbortController();
+    listItems(controller.signal).then((items) => {
+      setSources((current) => {
+        const byId = new Map([...items, ...current].map((source) => [source.id, source]));
+        return [...byId.values()].sort((a, b) => b.id - a.id);
+      });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setListError(error.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [attempt]);
+
+  async function saveSource(type, value) {
+    setSaved("");
+    const source = await ingestItem(type, value);
+    setSources((current) => [source, ...current.filter((item) => item.id !== source.id)]);
+    setSaved(`${types[type].label} saved.`);
   }
 
   return (
@@ -110,24 +125,36 @@ export function SourcesPage({ sourceType }) {
 
         <section className="library" aria-labelledby="saved-sources">
           <h2 id="saved-sources">Saved sources <span>{sources.length}</span></h2>
-          {sources.length === 0 ? (
+          {loading && <p role="status">Loading sources…</p>}
+          {listError && (
+            <div className="form-error">
+              <p role="alert">{listError}</p>
+              <button className="retry-link" onClick={() => {
+                setLoading(true);
+                setListError("");
+                setAttempt((current) => current + 1);
+              }}>Retry</button>
+            </div>
+          )}
+          {!loading && !listError && sources.length === 0 && (
             <div className="library-empty">
               <BookOpen size={22} />
               <p>No sources yet</p>
               <span>Your saved items will appear here.</span>
             </div>
-          ) : (
+          )}
+          {sources.length > 0 && (
             <ul>
               {sources.map((source) => {
-                const { Icon, label } = types[source.type];
+                const { Icon, label } = types[source.source_type];
                 return (
                   <li key={source.id}>
                     <span className="source-icon"><Icon size={17} /></span>
                     <div>
                       <span className="source-kind">{label}</span>
-                      {source.type === "url"
+                      {source.source_type === "url"
                         ? <a href={source.content} target="_blank" rel="noreferrer">{source.content} <ArrowUpRight size={13} /></a>
-                        : <p>{source.content}</p>}
+                        : <p>{source.filename ?? source.content}</p>}
                     </div>
                   </li>
                 );
