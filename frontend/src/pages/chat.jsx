@@ -16,6 +16,25 @@ const markdownComponents = {
   ),
 };
 
+function RetrievedSources({ sources }) {
+  if (!sources?.length) return null;
+
+  return (
+    <section className="reply-sources" aria-label="Retrieved sources">
+      <h2>Retrieved sources</h2>
+      {sources.map(({ number, item_id, source_type, source, snippet }) => (
+        <details key={number}>
+          <summary>[{number}] {source ?? `Note #${item_id}`}</summary>
+          <blockquote>{snippet}</blockquote>
+          {source_type === "url" && /^https?:\/\//i.test(source ?? "") && (
+            <a href={source} target="_blank" rel="noreferrer">Open original page</a>
+          )}
+        </details>
+      ))}
+    </section>
+  );
+}
+
 export function ChatPage({ chatId, chat }) {
   const input = useRef(null);
   const threadEnd = useRef(null);
@@ -48,7 +67,7 @@ export function ChatPage({ chatId, chat }) {
               </div>
             )}
             <ol aria-live="polite">
-              {chat.messages.map(({ id, role, content }) => (
+              {chat.messages.map(({ id, role, content, sources }) => (
                 <li key={id} className={`message message-${role}`}>
                   <span className="message-author">{role === "user" ? "You" : "Turium"}</span>
                   {role === "assistant" ? (
@@ -56,6 +75,7 @@ export function ChatPage({ chatId, chat }) {
                       <ReactMarkdown remarkPlugins={markdownPlugins} components={markdownComponents} skipHtml>
                         {content}
                       </ReactMarkdown>
+                      <RetrievedSources sources={sources} />
                     </div>
                   ) : <p>{content}</p>}
                 </li>

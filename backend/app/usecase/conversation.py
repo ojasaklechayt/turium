@@ -1,4 +1,4 @@
-import re
+from dataclasses import asdict
 
 from sqlalchemy.orm import Session
 
@@ -25,11 +25,5 @@ def add_turn(session: Session, chat_id: int, message: str) -> tuple[Message, Mes
             raise ChatNotFound(chat_id)
         history = [(row.role, row.content) for row in conversation.list_messages(session, chat_id)]
         reply, sources = query_sources(session, message, history=history)
-        if sources:
-            lines = []
-            for number, source in enumerate(sources, 1):
-                label = source.source or f"Note #{source.item_id}"
-                label = re.sub(r"([\\`*_{}\[\]<>])", r"\\\1", label)
-                lines.append(f"- [{number}] {label}")
-            reply += "\n\n**Retrieved sources**\n\n" + "\n".join(lines)
-        return conversation.store_turn(session, chat_id, message, reply)
+        excerpts = [dict(number=number, **asdict(match)) for number, match in enumerate(sources, 1)]
+        return conversation.store_turn(session, chat_id, message, reply, sources=excerpts)

@@ -9,9 +9,11 @@ def list_messages(session: Session, chat_id: int) -> list[Message]:
     return list(session.scalars(statement))
 
 
-def store_turn(session: Session, chat_id: int, message: str, reply: str) -> tuple[Message, Message]:
+def store_turn(
+    session: Session, chat_id: int, message: str, reply: str, *, sources: list[dict]
+) -> tuple[Message, Message]:
     user_message = Message(conversation_id=chat_id, role="user", content=message)
-    assistant_message = Message(conversation_id=chat_id, role="assistant", content=reply)
+    assistant_message = Message(conversation_id=chat_id, role="assistant", content=reply, sources=sources)
     session.add_all([user_message, assistant_message])
     session.flush()
     return user_message, assistant_message

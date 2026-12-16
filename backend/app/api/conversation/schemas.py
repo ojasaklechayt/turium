@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.api.query.schemas import QuerySource
 
 
 class MessageInput(BaseModel):
@@ -18,6 +20,7 @@ class MessageResponse(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+    sources: list[QuerySource] = Field(default_factory=list)
 
 
 class TurnResponse(BaseModel):

@@ -246,3 +246,10 @@ button:not(:disabled) { cursor: pointer; }
   .page-bar { min-height: 48px; }
   .chat-page:not(.chat-active) { padding: 35px 16px; }
 }
+
+.reply-sources { border-top: 1px solid var(--line); padding-top: .75em; }
+.reply-sources h2 { font-size: 1em; margin-bottom: .4em; }
+.reply-sources details + details { margin-top: .35em; }
+.reply-sources summary { cursor: pointer; color: var(--green); overflow-wrap: anywhere; }
+.reply-sources blockquote { margin: .4em 0 .4em 1.15em; }
+.reply-sources details > a { margin-inline-start: 1.15em; }
