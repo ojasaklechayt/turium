@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.source_chunk.model import SourceChunk
 from app.db.item.model import Item
+from integrations.google.embeddings import MODEL
 from integrations.rag.ingestion import EmbeddedChunk
 
 
@@ -20,7 +21,7 @@ class ChunkMatch:
 
 
 def has_chunks(session: Session) -> bool:
-    return session.scalar(select(SourceChunk.id).limit(1)) is not None
+    return session.scalar(select(SourceChunk.id).where(SourceChunk.embedding_model == MODEL).limit(1)) is not None
 
 
 def search_chunks(session: Session, vector: list[float], limit: int) -> list[ChunkMatch]:
@@ -28,6 +29,7 @@ def search_chunks(session: Session, vector: list[float], limit: int) -> list[Chu
     statement = (
         select(SourceChunk.id, Item.id, Item.source_type, Item.content, SourceChunk.content, distance)
         .join(Item, Item.id == SourceChunk.item_id)
+        .where(SourceChunk.embedding_model == MODEL)
         .order_by(distance, SourceChunk.id)
         .limit(limit)
     )
@@ -48,6 +50,7 @@ def replace_chunks(session: Session, item_id: int, chunks: list[EmbeddedChunk]) 
             end_char=chunk.metadata.end_char,
             content=chunk.text,
             embedding=chunk.embedding,
+            embedding_model=MODEL,
         )
         for chunk in chunks
     ])

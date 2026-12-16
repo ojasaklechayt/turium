@@ -22,4 +22,5 @@ class SourceChunk(Base):
     end_char: Mapped[int]
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(768))
+    embedding_model: Mapped[str] = mapped_column(Text)
     item: Mapped[Item] = relationship()
