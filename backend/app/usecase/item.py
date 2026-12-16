@@ -17,6 +17,10 @@ class URLFetchError(RuntimeError):
     pass
 
 
+class URLFetchTimeout(URLFetchError):
+    pass
+
+
 def list_items(session: Session) -> list[Item]:
     return repository.list_items(session)
 
@@ -44,6 +48,8 @@ def save_text(session: Session, source_type: str, content: str) -> Item:
 def save_url(session: Session, url: str) -> tuple[Item, str]:
     try:
         body, page_text = fetch_url(url)
+    except TimeoutError as exc:
+        raise URLFetchTimeout from exc
     except (HTTPException, OSError, ValueError, LookupError) as exc:
         raise URLFetchError("Could not fetch HTML or plain text from the URL.") from exc
     with session.begin():

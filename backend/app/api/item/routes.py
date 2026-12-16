@@ -1,7 +1,8 @@
+import json
 import logging
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import HttpUrl, ValidationError
 
 from app.api.item.schemas import IndexedItemResponse, ItemResponse
@@ -11,7 +12,7 @@ from app.usecase import item
 
 router = APIRouter(tags=["sources"])
 MAX_FILE_SIZE = 20 * 1024 * 1024
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error.ingest")
 
 
 def is_standalone_url(content: str) -> bool:
@@ -24,12 +25,20 @@ def is_standalone_url(content: str) -> bool:
     return True
 
 
-def index_response(session: DbSession, source: Item, *, page_text: str | None = None) -> IndexedItemResponse:
+def index_response(
+    session: DbSession, source: Item, request_id: str | None, *, page_text: str | None = None
+) -> IndexedItemResponse:
     result = IndexedItemResponse.model_validate(source)
     try:
         result.indexed_chunks = item.index_item(session, source, page_text=page_text)
     except Exception as exc:
-        logger.warning("Source %s indexing failed (%s, code=%s)", result.id, type(exc).__name__, getattr(exc, "code", None))
+        logger.warning("%s", json.dumps({
+            "event": "source_indexing_failed",
+            "request_id": request_id,
+            "item_id": result.id,
+            "source_type": result.source_type,
+            "error_type": type(exc).__name__,
+        }))
         result.indexing_error = "Source saved, but its text could not be indexed."
     return result
 
@@ -41,11 +50,13 @@ def list_items(session: DbSession) -> list[ItemResponse]:
 
 @router.post("/ingest", status_code=201)
 def ingest(
+    request: Request,
     session: DbSession,
     source_type: Annotated[Literal["note", "url", "file"], Form()],
     content: Annotated[str, Form()] = "",
     file: Annotated[UploadFile | None, File()] = None,
 ) -> IndexedItemResponse:
+    request_id = getattr(request.state, "request_id", None)
     if source_type == "file":
         if file is None or content.strip():
             raise HTTPException(422, "Provide one file.")
@@ -54,7 +65,7 @@ def ingest(
             raise HTTPException(422, "Invalid filename.")
         if file.size is not None and file.size > MAX_FILE_SIZE:
             raise HTTPException(413, "Files must be 20 MiB or smaller.")
-        return index_response(session, item.save_file(session, filename, file.file))
+        return index_response(session, item.save_file(session, filename, file.file), request_id)
 
     content = content.strip()
     if file is not None or not content or "\x00" in content or len(content) > 20_000:
@@ -66,7 +77,9 @@ def ingest(
             raise HTTPException(422, "Enter an HTTP or HTTPS URL.") from exc
         try:
             source, page_text = item.save_url(session, content)
+        except item.URLFetchTimeout as exc:
+            raise HTTPException(504, "The source website took too long to respond.") from exc
         except item.URLFetchError as exc:
             raise HTTPException(502, str(exc)) from exc
-        return index_response(session, source, page_text=page_text)
-    return index_response(session, item.save_text(session, source_type, content))
+        return index_response(session, source, request_id, page_text=page_text)
+    return index_response(session, item.save_text(session, source_type, content), request_id)

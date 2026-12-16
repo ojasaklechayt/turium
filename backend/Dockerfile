@@ -8,4 +8,4 @@ RUN uv sync --locked --no-dev
 COPY app ./app
 COPY integrations ./integrations
 
-CMD [".venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--reload"]
+CMD [".venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--reload", "--no-access-log"]
